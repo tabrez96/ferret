@@ -1,15 +1,15 @@
 # Ferret
 
 ## The problem
-You use your credit cards every day, but you have no clear idea where the money goes. Typing every purchase into a spreadsheet or app is a chore, so it never happens. Your statements already list every transaction, but they come as locked PDFs or buried in emails, and they don't add up to a picture of your spending.
+You'd like a clear picture of your money, but every finance app wants you to type in each purchase, and that chore never happens. Your bank already emails you after every payment, but those alerts sit in your inbox one by one and never add up to a picture of your spending.
 
 ## How it helps
-- Drop in a statement PDF or connect Gmail once, and Ferret reads your statements for you. No typing.
-- Enter a statement's password once; after that, Ferret opens that card's statements on its own.
-- See what you spent this month, on each card, and at which merchants, with every transaction listed.
-- Every statement is checked so the totals add up before anything is saved, and the file is deleted as soon as it has been read.
+- Ferret is your personal finance manager, with no manual entry. It starts with your spending.
+- Connect Gmail once, and Ferret reads your bank's transaction alert emails for you. No typing.
+- It works with your Emirates NBD savings account and credit card, and with your Indian credit cards.
+- See what you spent this month, on each card and account, and at which merchants, with every transaction listed. Each transaction is marked as coming from an alert email, so you always know it is the bank's word, not a checked statement.
 
 ## Who it's for
-- People with one or more credit cards who want to know what they spend without doing the bookkeeping.
-- Anyone whose statements arrive as password-protected PDFs or by email.
+- People with cards and bank accounts who want a clear view of their money without doing the bookkeeping.
+- People in the UAE and India whose banks email them an alert for each payment.
 - People who like asking an AI chatbot questions: it can look up your spending in Ferret, read-only.
