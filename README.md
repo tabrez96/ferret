@@ -1,11 +1,17 @@
 <!-- about -->
 # Ferret
 
-**Credit card spending visibility from your statements, with no manual entry**
+**Your personal finance manager, with no manual entry**
+
+Website: [dmi.tabrez.xyz/p/ferret](https://dmi.tabrez.xyz/p/ferret)
 
 ## What it does
 
 Ferret shows you what you spend on your credit cards without you typing anything in. Upload a statement PDF or connect Gmail, and Ferret opens the statement (it asks for the statement password once per card and remembers it), reads every transaction, and checks that the numbers add up to the bank's own totals before saving anything. The statement file is deleted as soon as it has been read. You get this month's total, spending per card, top merchants and every transaction, and you can connect an AI chatbot to ask questions about your spending without letting it change anything. Ferret is free and open source, starts with Emirates NBD cards and adds Indian banks one at a time.
+
+## How to use it
+
+Setting it up and using it, step by step: [the guide](design/guide.md).
 
 ## Screens
 
