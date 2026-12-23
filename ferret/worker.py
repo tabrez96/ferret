@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ferret import control, jobs
+from ferret.alerts import ALERT_READERS, AlertReader
 from ferret.config import Settings
 from ferret.gmail.client import GmailFactory, gmail_factory_from_settings
 from ferret.gmail.poll import POLL_INTERVAL_SECONDS, gmail_connected, poll_gmail
@@ -33,6 +34,7 @@ class WorkerContext:
     pending_dir: Path
     clock: Callable[[], int]
     parsers: Sequence[Parser] = PARSERS
+    readers: Sequence[AlertReader] = ALERT_READERS
     gmail_factory: GmailFactory | None = None
 
 
@@ -72,16 +74,7 @@ def _gmail_poll(ctx: WorkerContext, job: jobs.Job, now: int) -> None:
             )
         raise
     try:
-        poll_gmail(
-            ctx.control,
-            user_db,
-            dek,
-            ctx.pending_dir,
-            job.user_id,
-            gmail_factory=ctx.gmail_factory,
-            now=now,
-            parsers=ctx.parsers,
-        )
+        poll_gmail(user_db, dek, gmail_factory=ctx.gmail_factory, now=now, readers=ctx.readers)
     finally:
         try:
             # Even after a failure the next poll is 6 hours away; a stopped account is not polled.

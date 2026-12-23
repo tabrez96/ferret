@@ -1,12 +1,11 @@
-"""Search Gmail for statements and hand new PDFs to the pipeline."""
+"""Search Gmail for bank alert emails and store their transactions."""
 
 import logging
 from collections.abc import Sequence
 
+from ferret.alerts import ALERT_READERS, AlertReader, read_alert, store_alert
 from ferret.gmail.client import GmailFactory, GmailRevoked
 from ferret.keys import FIELD_GMAIL_REFRESH_TOKEN, decrypt_field
-from ferret.parsers import PARSERS, Parser
-from ferret.pipeline import submit_statement
 
 logger = logging.getLogger(__name__)
 
@@ -27,17 +26,14 @@ def search_since(row) -> int:
 
 
 def poll_gmail(
-    control_conn,
     user_db,
     dek: bytes,
-    pending_dir,
-    user_id: str,
     *,
     gmail_factory: GmailFactory,
     now: int,
-    parsers: Sequence[Parser] = PARSERS,
+    readers: Sequence[AlertReader] = ALERT_READERS,
 ) -> int:
-    """Fetch new statement PDFs from Gmail. Returns the number of statements submitted."""
+    """Read new alert emails from Gmail. Returns the number of transactions stored."""
     row = user_db.execute("SELECT * FROM gmail_account WHERE id = 1").fetchone()
     if row is None or row["status"] != "connected":
         return 0
@@ -46,30 +42,20 @@ def poll_gmail(
     )
     api = gmail_factory(token)
     since = search_since(row)
-    submitted = 0
+    stored = 0
     try:
-        for query in dict.fromkeys(p.gmail_query for p in parsers):
+        for query in dict.fromkeys(r.gmail_query for r in readers):
             for message_id in api.search(f"{query} after:{since}"):
                 seen = user_db.execute(
                     "SELECT 1 FROM gmail_seen WHERE message_id = ?", (message_id,)
                 ).fetchone()
                 if seen:
                     continue
-                for data in api.pdf_attachments(message_id):
-                    submit_statement(
-                        control_conn,
-                        user_db,
-                        dek,
-                        pending_dir,
-                        user_id,
-                        data,
-                        source="gmail",
-                        source_ref=message_id,
-                        now=now,
-                    )
-                    submitted += 1
-                # Submit first, mark seen after: a crash in between refetches the message and
-                # fingerprint dedupe drops the copy, where the other order could lose a statement.
+                tx = read_alert(api.message_text(message_id), readers)
+                if tx is not None and store_alert(user_db, message_id, tx):
+                    stored += 1
+                # Store first, mark seen after: a crash in between refetches the message and the
+                # gmail_message_id dedupe drops the copy.
                 with user_db:
                     user_db.execute(
                         "INSERT INTO gmail_seen (message_id, seen_at) VALUES (?, ?)",
@@ -79,8 +65,8 @@ def poll_gmail(
         with user_db:
             user_db.execute("UPDATE gmail_account SET status = 'stopped' WHERE id = 1")
         logger.info("gmail: access revoked, stopped")
-        return submitted
+        return stored
     with user_db:
         user_db.execute("UPDATE gmail_account SET last_checked_at = ? WHERE id = 1", (now,))
-    logger.info("gmail: %d statements submitted", submitted)
-    return submitted
+    logger.info("gmail: %d alert transactions stored", stored)
+    return stored
