@@ -1,12 +1,12 @@
 """A Gmail client for tests, and a helper that connects an account."""
 
-from ferret.gmail.client import GmailRevoked
+from ferret.gmail.client import AlertEmail, GmailRevoked
 from ferret.keys import FIELD_GMAIL_REFRESH_TOKEN, encrypt_field
 
 
 class FakeGmail:
     def __init__(self) -> None:
-        self.messages: dict[str, list[bytes]] = {}
+        self.messages: dict[str, AlertEmail] = {}
         self.queries: list[str] = []
         self.fetched: list[str] = []
         self.revoked = False
@@ -20,7 +20,7 @@ class FakeGmail:
         self.queries.append(query)
         return list(self.messages)
 
-    def pdf_attachments(self, message_id: str) -> list[bytes]:
+    def message_text(self, message_id: str) -> AlertEmail:
         self.fetched.append(message_id)
         return self.messages[message_id]
 

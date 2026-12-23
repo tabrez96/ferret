@@ -3,6 +3,7 @@
 import base64
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
+from html.parser import HTMLParser
 from typing import Any, Protocol
 
 import httplib2
@@ -22,12 +23,20 @@ class GmailRevoked(GmailError):
     """Google rejected the refresh token (revoked or expired)."""
 
 
+@dataclass(frozen=True)
+class AlertEmail:
+    sender: str  # From header as sent, e.g. 'Bank <alerts@bank.example>'
+    subject: str
+    received_at: int  # Unix seconds (Gmail internalDate)
+    text: str  # body as plain text, whitespace collapsed to single spaces
+
+
 class GmailApi(Protocol):
     def search(self, query: str) -> list[str]:
         """Message ids, newest first."""
         ...
 
-    def pdf_attachments(self, message_id: str) -> list[bytes]: ...
+    def message_text(self, message_id: str) -> AlertEmail: ...
 
 
 GmailFactory = Callable[[str], GmailApi]  # refresh token -> client
@@ -46,17 +55,18 @@ class PdfPart:
     data: str | None  # base64url body when Gmail sent it inline
 
 
+def _walk_parts(part: Mapping[str, Any]) -> Iterator[Mapping[str, Any]]:
+    yield part
+    for child in part.get("parts") or []:
+        if isinstance(child, Mapping):
+            yield from _walk_parts(child)
+
+
 def pdf_parts(payload: Mapping[str, Any]) -> list[PdfPart]:
     """PDF attachments in a Gmail message payload (format=full), in message order."""
 
-    def _walk(part: Mapping[str, Any]) -> Iterator[Mapping[str, Any]]:
-        yield part
-        for child in part.get("parts") or []:
-            if isinstance(child, Mapping):
-                yield from _walk(child)
-
     found = []
-    for part in _walk(payload):
+    for part in _walk_parts(payload):
         is_pdf = str(part.get("mimeType", "")).lower() == "application/pdf" or str(
             part.get("filename", "")
         ).lower().endswith(".pdf")
@@ -75,6 +85,70 @@ def pdf_parts(payload: Mapping[str, Any]) -> list[PdfPart]:
 def decode_body(data: str) -> bytes:
     """Gmail bodies are base64url, sometimes without padding."""
     return base64.urlsafe_b64decode(data + "=" * (-len(data) % 4))
+
+
+_BREAK_TAGS = frozenset(
+    ("br", "p", "div", "td", "th", "tr", "li", "table", "h1", "h2", "h3", "h4", "h5", "h6")
+)
+
+
+class _TextExtractor(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self._skip = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style"):
+            self._skip += 1
+        if tag in _BREAK_TAGS or tag in ("script", "style"):
+            self.parts.append(" ")
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style") and self._skip:
+            self._skip -= 1
+        if tag in _BREAK_TAGS or tag in ("script", "style"):
+            self.parts.append(" ")
+
+    def handle_data(self, data):
+        if not self._skip:
+            self.parts.append(data)
+
+
+def html_to_text(html: str) -> str:
+    parser = _TextExtractor()
+    parser.feed(html)
+    parser.close()
+    return " ".join("".join(parser.parts).split())
+
+
+def _body_text(payload: Mapping[str, Any], mime: str) -> str | None:
+    for part in _walk_parts(payload):
+        data = (part.get("body") or {}).get("data")
+        if str(part.get("mimeType", "")).lower() == mime and data:
+            return decode_body(data).decode("utf-8", "replace")
+    return None
+
+
+def message_to_alert(message: Mapping[str, Any]) -> AlertEmail:
+    """Sender, subject, date and body text of a Gmail message (format=full)."""
+    payload = message.get("payload") or {}
+    headers = {
+        str(h.get("name", "")).lower(): str(h.get("value", ""))
+        for h in reversed(payload.get("headers") or [])
+    }
+    plain = _body_text(payload, "text/plain")
+    if plain is not None:
+        text = " ".join(plain.split())
+    else:
+        html = _body_text(payload, "text/html")
+        text = html_to_text(html) if html is not None else ""
+    return AlertEmail(
+        sender=headers.get("from", ""),
+        subject=headers.get("subject", ""),
+        received_at=int(message.get("internalDate", 0)) // 1000,
+        text=text,
+    )
 
 
 def map_error(exc: Exception) -> GmailError:
@@ -157,6 +231,15 @@ class GoogleGmail:
                     )
                 files.append(decode_body(data))
             return files
+        except _GOOGLE_ERRORS as exc:
+            raise map_error(exc) from exc
+
+    def message_text(self, message_id: str) -> AlertEmail:
+        try:
+            message = self._messages.get(userId="me", id=message_id, format="full").execute(
+                num_retries=_RETRIES
+            )
+            return message_to_alert(message)
         except _GOOGLE_ERRORS as exc:
             raise map_error(exc) from exc
 

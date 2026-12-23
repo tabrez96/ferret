@@ -4,7 +4,9 @@ import pytest
 from sqlcipher3 import dbapi2 as sqlcipher
 
 from ferret import keys
+from ferret.db import migrate
 from ferret.userdb import UserDbKeyError, open_user_db, user_db_path
+from ferret.userdb.schema import MIGRATIONS
 
 UID = "c" * 32
 
@@ -51,7 +53,7 @@ def test_open_creates_schema(db):
         "gmail_account",
         "gmail_seen",
     }
-    assert db.execute("PRAGMA user_version").fetchone()[0] == 1
+    assert db.execute("PRAGMA user_version").fetchone()[0] == 2
 
 
 def test_file_is_encrypted(users_dir, dek):
@@ -141,3 +143,51 @@ def test_gmail_account_single_row(db):
     db.execute(sql, (1,))
     with pytest.raises(sqlcipher.IntegrityError):
         db.execute(sql, (2,))
+
+
+def test_migration_v2_keeps_v1_transactions():
+    conn = sqlite3.connect(":memory:")
+    conn.execute("PRAGMA foreign_keys = ON")
+    migrate(conn, MIGRATIONS[:1])
+    add_card(conn)
+    insert_txn(conn, 500)
+    insert_txn(conn, 700, "USD")
+    before = conn.execute(
+        "SELECT id, statement_id, card_id, posted_on, merchant, amount_minor, currency,"
+        " is_credit FROM transactions ORDER BY id"
+    ).fetchall()
+    assert migrate(conn, MIGRATIONS) == 2
+    after = conn.execute(
+        "SELECT id, statement_id, card_id, posted_on, merchant, amount_minor, currency,"
+        " is_credit FROM transactions ORDER BY id"
+    ).fetchall()
+    assert after == before and len(after) == 2
+    rows = conn.execute("SELECT source, gmail_message_id FROM transactions").fetchall()
+    assert [tuple(r) for r in rows] == [("statement", None)] * 2
+    assert conn.execute("SELECT kind FROM cards").fetchone()[0] == "card"
+    indexes = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
+    assert {"transactions_card_posted", "transactions_posted"} <= indexes
+
+
+def alert_row(conn, *, source="alert", statement_id=None, message_id="m1"):
+    conn.execute(
+        "INSERT INTO transactions (statement_id, card_id, posted_on, merchant, amount_minor,"
+        " currency, is_credit, source, gmail_message_id)"
+        " VALUES (?, 1, '2026-01-01', 'm', 1, 'AED', 0, ?, ?)",
+        (statement_id, source, message_id),
+    )
+
+
+def test_alert_transaction_needs_no_statement(db):
+    add_card(db)
+    alert_row(db)
+    with pytest.raises(sqlcipher.IntegrityError):
+        alert_row(db)
+    with pytest.raises(sqlcipher.IntegrityError):
+        alert_row(db, message_id=None)
+    with pytest.raises(sqlcipher.IntegrityError):
+        alert_row(db, source="statement", message_id="m2")
+    with pytest.raises(sqlcipher.IntegrityError):
+        db.execute(
+            "INSERT INTO cards (bank, last4, currency, kind) VALUES ('b', '1111', 'AED', 'loan')"
+        )

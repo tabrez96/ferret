@@ -14,7 +14,9 @@ from ferret.gmail.client import (
     PdfPart,
     decode_body,
     gmail_factory_from_settings,
+    html_to_text,
     map_error,
+    message_to_alert,
     pdf_parts,
 )
 
@@ -221,3 +223,67 @@ def test_factory_builds_google_gmail(tmp_path):
         google_client_secret="secret",
     )
     assert isinstance(gmail_factory_from_settings(settings)("refresh"), GoogleGmail)
+
+
+def b64(text):
+    return base64.urlsafe_b64encode(text.encode()).decode().rstrip("=")
+
+
+def raw_message(parts=None, headers=None, body=None):
+    payload = {"headers": headers or [], "mimeType": "multipart/alternative", "parts": parts or []}
+    if body is not None:
+        payload["body"] = {"data": b64(body)}
+    return {"internalDate": "1792000123456", "payload": payload}
+
+
+HEADERS = [
+    {"name": "FROM", "value": "Bank <alerts@bank.example>"},
+    {"name": "Subject", "value": "Transaction alert"},
+]
+
+
+def test_message_to_alert_prefers_plain_text():
+    parts = [
+        {"mimeType": "text/html", "body": {"data": b64("<p>html text</p>")}},
+        {"mimeType": "text/plain", "body": {"data": b64("plain\n  text")}},
+    ]
+    alert = message_to_alert(raw_message(parts, HEADERS))
+    assert alert.text == "plain text"
+    assert alert.sender == "Bank <alerts@bank.example>"
+    assert alert.subject == "Transaction alert"
+    assert alert.received_at == 1792000123
+
+
+def test_message_to_alert_html_only():
+    html = (
+        "<style>td {color: red}</style><table><tr><td>Total</td><td>A &amp; B</td></tr></table>"
+        "<script>var x = 1;</script>"
+    )
+    parts = [{"mimeType": "text/html", "body": {"data": b64(html)}}]
+    assert message_to_alert(raw_message(parts)).text == "Total A & B"
+    assert html_to_text("<p>a</p><p>b</p>") == "a b"
+
+
+def test_html_to_text_keeps_inline_tags_adjacent():
+    assert html_to_text("Purchase of AED <b>245</b>.50 at <span>Cafe</span>") == (
+        "Purchase of AED 245.50 at Cafe"
+    )
+    assert html_to_text("a<br>b") == "a b"
+
+
+def test_message_to_alert_no_body():
+    alert = message_to_alert({"payload": {}})
+    assert (alert.text, alert.sender, alert.subject, alert.received_at) == ("", "", "", 0)
+
+
+def test_message_text_fetches_full_message():
+    message = raw_message([{"mimeType": "text/plain", "body": {"data": b64("hi")}}], HEADERS)
+    gmail, messages = gmail_with(message=message)
+    assert gmail.message_text("m1").text == "hi"
+    assert messages.calls == [("get", {"userId": "me", "id": "m1", "format": "full"})]
+
+
+def test_message_text_maps_errors():
+    gmail, _ = gmail_with(message=RefreshError("invalid_grant"))
+    with pytest.raises(GmailRevoked):
+        gmail.message_text("m1")

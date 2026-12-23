@@ -74,7 +74,37 @@ CREATE TABLE gmail_seen (
 ) STRICT;
 """
 
+_V2 = f"""
+ALTER TABLE cards ADD COLUMN kind TEXT NOT NULL DEFAULT 'card' CHECK (kind IN ('card', 'savings'));
+CREATE TABLE transactions_v2 (
+    id INTEGER PRIMARY KEY,
+    statement_id INTEGER REFERENCES statements(id) ON DELETE CASCADE,
+    card_id INTEGER NOT NULL REFERENCES cards(id),
+    posted_on TEXT NOT NULL,
+    merchant TEXT NOT NULL,
+    amount_minor INTEGER NOT NULL CHECK (amount_minor >= 0),
+    currency TEXT NOT NULL CHECK ({_CURRENCY}),
+    is_credit INTEGER NOT NULL CHECK (is_credit IN (0, 1)),
+    source TEXT NOT NULL DEFAULT 'statement' CHECK (source IN ('statement', 'alert')),
+    gmail_message_id TEXT UNIQUE,
+    CHECK (source = 'alert' OR statement_id IS NOT NULL),
+    CHECK (source = 'statement' OR gmail_message_id IS NOT NULL)
+) STRICT;
+INSERT INTO transactions_v2
+    (id, statement_id, card_id, posted_on, merchant, amount_minor, currency, is_credit, source)
+    SELECT id, statement_id, card_id, posted_on, merchant, amount_minor, currency, is_credit,
+           'statement'
+    FROM transactions;
+DROP TABLE transactions;
+ALTER TABLE transactions_v2 RENAME TO transactions;
+CREATE INDEX transactions_card_posted ON transactions(card_id, posted_on);
+CREATE INDEX transactions_posted ON transactions(posted_on);
+"""
+
 # Dates (period_start, period_end, posted_on) are TEXT YYYY-MM-DD; timestamps are Unix seconds.
 # A statement's currency is NULL only while no amounts are known. Transaction amounts are always
 # non-negative; direction is is_credit. gmail_account holds at most one row (id = 1).
-MIGRATIONS: list[str] = [_V1]
+# cards.kind is 'card' or 'savings' (last4 is the card or account number).
+# A transaction comes from a statement (statement_id set) or an alert (gmail_message_id set, one
+# per message).
+MIGRATIONS: list[str] = [_V1, _V2]
