@@ -31,13 +31,23 @@ Evidence: first-hand need from the owner and friends. No market numbers have bee
 - Per-user encryption at rest, with the key kept apart from the database.
 - Account deletion wipes that user's data and the Gmail connection.
 - No passwords, tokens or raw email text in logs.
-- Read-only MCP server so AI chatbots can query transactions and totals.
+- Categories: every transaction gets a category automatically from the merchant, using built-in rules (groceries,
+  dining, transport, fuel, shopping, bills and utilities, entertainment, travel, health, transfers, other). No AI
+  service sees the transactions.
+- The user can change a transaction's category; Ferret remembers it for that merchant and applies it to past and
+  future transactions from that merchant. The user can add, rename and remove categories; removing one moves its
+  transactions to Other (S02, S06).
+- A monthly spend limit per category, set per currency (AED and INR are separate and never added together). S02 shows
+  spending by category for the month with progress against each limit; near the limit (80%) and over it are marked
+  with words, never by colour alone. Limits and categories are managed on S06.
+- Read-only MCP server so AI chatbots can query transactions, totals, categories, category totals and limits. It has
+  no write actions.
 - Testing: real alert emails stay on the owner's machine, git-ignored and never in the repo. Tests use synthetic alert emails that copy each bank's format with invented names, merchants and amounts, one set per bank before its alert reader counts as done.
 
 ## Out of scope
 - Manual transaction entry.
 - Chat inside the product (chatbots connect through MCP).
-- MCP write actions (categorize, flag, export).
+- MCP write actions (categorize, set limits, flag, export).
 - Bank-linking (Plaid and similar).
 - Payments and pricing.
 - Banks beyond the list above.

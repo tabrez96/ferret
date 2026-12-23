@@ -22,10 +22,25 @@ size: 1280x800
   "Money coming in, like salary, isn't counted."
 - Last 6 months: bar chart in the chosen currency (the heading says which), current month highlighted in amber; text
   equivalent in `aria-label`.
+- By category (left column, above Top merchants): every category with spending in the month, largest first, in the
+  chosen currency. Each row: name and amount; when a limit is set, a bar and "Limit AED 2,000" with the percentage
+  used. At 80% or more the bar turns warn and the row shows the chip "Near limit · 86%"; over the limit the bar is
+  full in danger and the chip says "Over by AED 412.00". The chip words carry the meaning; colour only repeats it.
+  Without a limit the row says "No limit" and has no bar. Categories with nothing spent are left out. The link
+  "Limits and categories" opens S06. The bars are `aria-hidden`; the text says everything.
 - Top merchants: top 5 by amount with bars and numbers (an ordered list, readable without the bars).
-- Transactions: date, merchant, account, amount, newest first; search by merchant or amount. Under each merchant
+- Transactions: date, merchant, category, account, amount, newest first; the category is a small button showing its
+  name ("Category: Groceries. Change category") that opens the change-category dialog; search by merchant or amount. Under each merchant
   name, a second muted line reads "from alert email, not verified". Refunds and credits on cards show a "Refund" chip,
   a leading minus and ok colour, and are subtracted from the total. 50 rows per page, then "Show more".
+
+### Changing a category (`states/change-category.html`)
+- Dialog: title "Change category", the transaction (merchant, date, amount), the categories as radio buttons in two
+  columns with the current one selected, and a note: "Ferret will remember this for Spinneys Jumeirah: its 14
+  earlier transactions and every new one go to Dining. You can undo it on the Categories page." Save or Cancel.
+- Saving moves every transaction from that merchant name (all months, both currencies) and all new ones, and updates
+  the totals on the page. The rule shows on S06 under "Merchants you moved".
+- Focus is trapped in the dialog, Esc cancels, and focus goes back to the category button.
 
 ### What counts as spending
 - Card purchases and money going out of the savings account (debit card, bill payments, transfers out) count.
@@ -41,13 +56,16 @@ size: 1280x800
   hours of a payment." with a link to S03.
 - Month with no transactions: "No transactions in November yet."
 - Loading: grey skeleton blocks in each card, no spinners.
+- No limits set yet: By category shows amounts only ("No limit" on each row) and a muted line under the heading:
+  "Set a monthly limit for any category on the Categories page."
 - Search with no results: "No transactions match "xyz" in October."
-- INR selected: the same layout with INR amounts and India cards only (no separate mockup).
+- INR selected: the same layout with INR amounts, India cards and INR limits only (no separate mockup).
 - Dark theme: `states/dark.html` shows the main state with the dark tokens. The app follows the system setting; every
   state above has a dark version through the same tokens.
 
 ## Notes and open questions
-- No categories in the MVP; merchants only.
+- Categories come from built-in merchant rules, plus the user's own changes; no AI service sees transactions.
+- Near-limit threshold is 80% of the limit, the same on S02 and S06.
 - Month is the calendar month of the transaction date.
 - The label is on every row on purpose: it travels with the transaction when someone reads the table alone, and it
   leaves room for statement-checked rows later without a redesign.
@@ -62,3 +80,4 @@ size: 1280x800
 - Sidebar and header mark replaced with the redrawn logo (ferret leaping as a check mark), after the original logo was sent back for something stronger.
 - Logo redrawn as a flat ferret silhouette without face details, for a more modern look; sidebar and header mark updated in every state (requested in design review).
 - Statement uploads removed; transactions now come only from bank alert emails (UAE savings account, UAE credit card, India cards). Every transaction is labelled "from alert email, not verified"; reconciled-statement and password chips removed; "By card" became "By account"; added the AED | INR currency switch; first run offers Connect Gmail only (ticket T-323).
+- Added the By category panel with monthly limits (near at 80%, over), a Category column with a change-category dialog (`states/change-category.html`), and Categories in the sidebar; Top merchants moved under By category (ticket T-330).

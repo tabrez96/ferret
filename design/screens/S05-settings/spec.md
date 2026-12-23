@@ -8,7 +8,7 @@ size: 1280x800
 ## Content and actions
 - Gmail: status chip, connected address, what Ferret reads, "Disconnect Gmail" (confirm: already saved transactions
   stay). When disconnected: "Connect Gmail".
-- AI chatbots (MCP): what a chatbot can do (read transactions and totals, change nothing), server address with
+- AI chatbots (MCP): what a chatbot can do (read transactions, categories, totals and limits, change nothing), server address with
   "Copy", access token row (created, last used) with "New token" and "Revoke". A new token is shown once in a dialog
   with "Copy" and "I've saved it".
 - Statement passwords: one row per card: Saved / Not saved, last used, "Replace" (opens S04 in replace mode, without
@@ -32,3 +32,4 @@ size: 1280x800
 - Added the dark theme (follows the system setting) and moved all colours to theme tokens; replaced the older ferret drawing in the page with the approved mark. Asked for in design review.
 - Sidebar and header mark replaced with the redrawn logo (ferret leaping as a check mark), after the original logo was sent back for something stronger.
 - Logo redrawn as a flat ferret silhouette without face details, for a more modern look; sidebar and header mark updated in every state (requested in design review).
+- Sidebar gained Categories (S06), and the AI chatbots card now says a chatbot can read categories and limits too (ticket T-330).
