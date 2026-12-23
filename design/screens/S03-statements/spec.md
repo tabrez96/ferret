@@ -47,3 +47,4 @@ size: 1280x800
 - Sidebar and header mark replaced with the redrawn logo (ferret leaping as a check mark), after the original logo was sent back for something stronger.
 - Logo redrawn as a flat ferret silhouette without face details, for a more modern look; sidebar and header mark updated in every state (requested in design review).
 - Locked statements now wait at most 7 days, with "Waiting until <date>" under the Needs password chip; the skip action is renamed "Skip this statement" (raised in architecture review).
+- Sidebar gained Categories (S06) (ticket T-330).

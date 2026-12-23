@@ -23,7 +23,7 @@ Sign in or create an account without a Ferret password
 
 ### S02 · Spending
 
-See what you spent this month, per card, at which merchants, and every transaction
+See what you spent this month, per account, at which merchants, and every transaction
 
 ![S02 Spending](design/screens/S02-spending/screen.png)
 

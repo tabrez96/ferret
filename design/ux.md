@@ -11,17 +11,21 @@ Users: people with an Emirates NBD savings account or credit card and Indian cre
 an alert for each transaction. They are comfortable with web apps but do not want to do bookkeeping.
 
 Primary jobs:
-1. **See what I spent**: this month's total per currency, per account, top merchants, and every transaction.
+1. **See what I spent**: this month's total per currency, per account, per category against its monthly limit, top
+   merchants, and every transaction.
 2. **Get transactions in with no effort**: connect Gmail once; new alerts come in by themselves.
 3. **Trust it**: know plainly that alert numbers are the bank's word, not checked, and control the Gmail connection
    and data.
 
-A secondary job, done once: connect an AI chatbot to Ferret (read-only MCP) to ask questions about spending.
+A secondary job, now and then: keep categories and monthly limits the way you want them (S06), and fix a transaction's
+category when the guess is wrong (S02).
+
+Another secondary job, done once: connect an AI chatbot to Ferret (read-only MCP) to ask questions about spending.
 
 ## Information architecture
 
-Web app, desktop first (1280 wide), single column layout below 768px. Left sidebar with three items:
-Spending, Statements, Settings. The account email and the Ferret logo sit in the sidebar.
+Web app, desktop first (1280 wide), single column layout below 768px. Left sidebar with four items:
+Spending, Categories, Statements, Settings. The account email and the Ferret logo sit in the sidebar.
 
 | ID  | Screen             | Reached from |
 |-----|--------------------|--------------|
@@ -30,6 +34,7 @@ Spending, Statements, Settings. The account email and the Ferret logo sit in the
 | S03 | Statements         | Sidebar "Statements"; first-run actions on S02 |
 | S04 | Statement password | Dialog over S03 when a statement is locked and no password is saved, or the saved one fails |
 | S05 | Settings           | Sidebar "Settings" (Gmail, saved passwords, AI chatbots, account) |
+| S06 | Categories         | Sidebar "Categories"; "Limits and categories" on S02 (monthly limits per currency, add, rename, remove, merchants you moved) |
 
 S03, S04 and S05 still describe statement uploads, statement passwords and reconciliation. With alert-only sources
 they need their own change (see Open questions); S02 is already updated.
@@ -52,6 +57,17 @@ they need their own change (see Open questions); S02 is already updated.
 **Two currencies**
 1. With AED and INR accounts, S02 shows the AED | INR switch. Each panel shows one currency; totals are never added.
 2. The total card notes the other currency's spending ("Also INR 24,380.00 on 2 India cards"); its link switches.
+
+**Categories and limits**
+1. Every transaction gets a category from built-in merchant rules inside Ferret (Groceries, Dining, Transport, Fuel,
+   Shopping, Bills and utilities, Entertainment, Travel, Health, Transfers, Other). No AI service sees transactions.
+2. S02 By category shows each category's spending for the month against its limit: "Near limit · 86%" from 80%,
+   "Over by AED 412.00" when over.
+3. Wrong guess: on S02 choose the transaction's category button (states/change-category.html), pick another, Save.
+   Ferret remembers it for that merchant, past and future; S06 lists it under "Merchants you moved" with "Back to
+   automatic".
+4. S06: choose the currency, type monthly limits (empty means none), Save limits. Add category, Rename, or Remove
+   (states/remove.html; its transactions move to Other, which can't be removed).
 
 **Manage data**: S05. Disconnect Gmail, create or revoke the chatbot token, delete the account
 (S05 states/delete-account.html, type DELETE to confirm).
@@ -117,6 +133,12 @@ tall, 8px radius. Dialogs: 16px radius, 480px wide, `backdrop` token behind them
 - **Not verified label**: every alert transaction carries the muted line "from alert email, not verified" under the
   merchant name (12/16, ink-muted). Summary panels use a neutral chip "From alert emails, not verified". Statement
   reconciliation applies to statements only; alert transactions are never shown as reconciled.
+- **Limit progress**: an 8px bar on `amber-track`. Fill is `amber` below 80%, `warn` from 80% (with the chip
+  "Near limit · 86%"), `danger` and full when over (with the chip "Over by AED 412.00"). The chip word is the signal;
+  the colour only repeats it. No limit: no bar, the muted words "No limit". The bar is `aria-hidden`.
+- **Category button**: a small pill (surface, `line` border, category name and a chevron) in transaction rows; its
+  accessible name is "Category: Groceries. Change category". Opens the change-category dialog.
+- **Amount field**: currency code inside the field on the left in `ink-muted`, the number right-aligned and tabular.
 - **Currency switch**: a two-button group (AED | INR) with `aria-pressed`, selected button in amber-tint / amber-ink.
   Shown only when the user has more than one currency.
 
@@ -154,8 +176,10 @@ The wordmark is lowercase "ferret", semibold with tight letter-spacing.
 ## Open questions
 - Sign-in method: designed as "Continue with Google" plus an emailed sign-in link (no Ferret password to store or
   leak). Google sign-in is separate from connecting Gmail; using the same account is convenient but not required.
-- Merchant categories are not in the MVP; S02 groups by merchant only.
-- Multiple currencies: S02 shows one currency at a time with a switch and never adds them together.
+- Multiple currencies: S02 shows one currency at a time with a switch and never adds them together. Limits are set
+  per currency on S06 and never converted.
+- The built-in merchant rules will miss local merchants at first; the change-category dialog is the fix, and the
+  rules list grows with the readers.
 - Which Indian banks' alert emails are read first; S02's first-run copy says "credit cards from Indian banks" until then.
 - S03, S04 and S05 need a follow-up for alert-only sources: S03 loses the upload drop zone and statement history
   (it could become the Gmail and alert-sources page), S04 has no use without statements, and S05 loses saved
