@@ -53,7 +53,7 @@ def test_open_creates_schema(db):
         "gmail_account",
         "gmail_seen",
     }
-    assert db.execute("PRAGMA user_version").fetchone()[0] == 2
+    assert db.execute("PRAGMA user_version").fetchone()[0] == 3
 
 
 def test_file_is_encrypted(users_dir, dek):
@@ -156,7 +156,7 @@ def test_migration_v2_keeps_v1_transactions():
         "SELECT id, statement_id, card_id, posted_on, merchant, amount_minor, currency,"
         " is_credit FROM transactions ORDER BY id"
     ).fetchall()
-    assert migrate(conn, MIGRATIONS) == 2
+    assert migrate(conn, MIGRATIONS[:2]) == 2
     after = conn.execute(
         "SELECT id, statement_id, card_id, posted_on, merchant, amount_minor, currency,"
         " is_credit FROM transactions ORDER BY id"
@@ -190,4 +190,30 @@ def test_alert_transaction_needs_no_statement(db):
     with pytest.raises(sqlcipher.IntegrityError):
         db.execute(
             "INSERT INTO cards (bank, last4, currency, kind) VALUES ('b', '1111', 'AED', 'loan')"
+        )
+
+
+def test_migration_v3_keeps_children_and_separates_card_from_savings():
+    conn = sqlite3.connect(":memory:")
+    conn.execute("PRAGMA foreign_keys = ON")
+    migrate(conn, MIGRATIONS[:2])
+    add_card(conn)
+    insert_txn(conn, 500)
+    conn.execute(
+        "INSERT INTO statement_passwords (card_id, bank, ciphertext, nonce, created_at)"
+        " VALUES (1, 'enbd', x'00', x'00', 1)"
+    )
+    conn.commit()  # the pragma is a no-op inside a transaction
+    conn.execute("PRAGMA foreign_keys = OFF")
+    assert migrate(conn, MIGRATIONS) == 3
+    conn.execute("PRAGMA foreign_keys = ON")
+    assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+    for table in ("transactions", "statement_passwords", "statements"):
+        assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 1
+    conn.execute(
+        "INSERT INTO cards (bank, last4, currency, kind) VALUES ('enbd', '1234', 'AED', 'savings')"
+    )
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute(
+            "INSERT INTO cards (bank, last4, currency, kind) VALUES ('enbd', '1234', 'AED', 'card')"
         )

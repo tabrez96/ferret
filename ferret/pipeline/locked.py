@@ -76,7 +76,8 @@ def _identify(user_db, unlocked: bytes, parsers: Sequence[Parser]) -> tuple[str,
     except NotAPdf:
         return None
     card = user_db.execute(
-        "SELECT id FROM cards WHERE bank = ? AND last4 = ?", (parsed.bank, parsed.card_last4)
+        "SELECT id FROM cards WHERE bank = ? AND last4 = ? AND kind = 'card'",
+        (parsed.bank, parsed.card_last4),
     ).fetchone()
     return parser.bank, (card["id"] if card else None)
 

@@ -39,3 +39,39 @@ ENBD_MARKETING = enbd_email(
     "Earn double points this weekend with your Emirates NBD Credit Card. Terms apply.",
     subject="Weekend offer",
 )
+
+
+def enbd_debit_card(
+    merchant="Green Leaf Market, Dubai", amount="120.00", account="3307", day="12-Oct-2026"
+):
+    return enbd_email(
+        f"Dear Sam Rivera, Purchase of AED {amount} with your Debit Card ending 5532 linked to"
+        f" Account ending {account} at {merchant} on {day} 08:15."
+        " Available balance is AED 8,420.10."
+    )
+
+
+def enbd_bill_payment(
+    payee="Dubai Water Utility", amount="310.75", account="3307", day="13-Oct-2026"
+):
+    return enbd_email(
+        f"Dear Sam Rivera, Bill payment of AED {amount} to {payee} from your Account ending"
+        f" {account} on {day} was successful."
+    )
+
+
+def enbd_transfer_out(payee="Jordan Lee", amount="1,500.00", account="3307", day="15-Oct-2026"):
+    return enbd_email(
+        f"Dear Sam Rivera, AED {amount} has been transferred from your Account ending {account}"
+        f" to {payee} on {day}."
+    )
+
+
+ENBD_SALARY = enbd_email(
+    "Dear Sam Rivera, Your salary of AED 18,000.00 from Northwind Trading LLC has been credited"
+    " to your Account ending 3307 on 28-Oct-2026."
+)
+ENBD_TRANSFER_IN = enbd_email(
+    "Dear Sam Rivera, AED 750.00 has been credited to your Account ending 3307 from Alex Morgan"
+    " on 20-Oct-2026."
+)
