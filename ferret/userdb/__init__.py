@@ -41,6 +41,8 @@ def open_user_db(users_dir: Path, user_id: str, dek: bytes) -> sqlcipher.Connect
         conn.close()
         raise UserDbKeyError("cannot open user database") from exc
     conn.row_factory = sqlcipher.Row
-    conn.execute("PRAGMA foreign_keys = ON")
+    # Off while migrating: rebuilding a table other tables point at must not cascade.
+    conn.execute("PRAGMA foreign_keys = OFF")
     migrate(conn, MIGRATIONS)
+    conn.execute("PRAGMA foreign_keys = ON")
     return conn

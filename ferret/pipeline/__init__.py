@@ -144,12 +144,12 @@ def _save_reconciled(
     # One SQL transaction: the card, the reconciled row and every transaction, or nothing.
     with user_db:
         user_db.execute(
-            "INSERT INTO cards (bank, last4, currency) VALUES (?, ?, ?)"
-            " ON CONFLICT (bank, last4) DO NOTHING",
+            "INSERT INTO cards (bank, last4, currency, kind) VALUES (?, ?, ?, 'card')"
+            " ON CONFLICT (bank, last4, kind) DO NOTHING",
             (parsed.bank, parsed.card_last4, rec.currency),
         )
         card_id = user_db.execute(
-            "SELECT id FROM cards WHERE bank = ? AND last4 = ?",
+            "SELECT id FROM cards WHERE bank = ? AND last4 = ? AND kind = 'card'",
             (parsed.bank, parsed.card_last4),
         ).fetchone()["id"]
         user_db.execute(

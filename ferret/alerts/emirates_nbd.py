@@ -12,16 +12,21 @@ from ferret.money import MINOR_UNITS, to_minor
 BANK = "Emirates NBD"  # same as ferret.parsers.emirates_nbd.BANK so statement cards are reused
 GMAIL_QUERY = "from:emiratesnbd.com -has:attachment"
 _DOMAIN = "emiratesnbd.com"
-_AMOUNT = r"(?P<currency>[A-Z]{3}) (?P<amount>\d{1,3}(?:,\d{3})*\.\d{2})"
-_DAY = r"(?P<day>\d{2}-[A-Z][a-z]{2}-\d{4})"
+AMOUNT = r"(?P<currency>[A-Z]{3}) (?P<amount>\d{1,3}(?:,\d{3})*\.\d{2})"
+DAY = r"(?P<day>\d{2}-[A-Z][a-z]{2}-\d{4})"
 PURCHASE_RE = re.compile(
-    rf"Purchase of {_AMOUNT} with your Credit Card ending (?P<last4>\d{{4}})"
-    rf" at (?P<merchant>.+?) on {_DAY}"
+    rf"Purchase of {AMOUNT} with your Credit Card ending (?P<last4>\d{{4}})"
+    rf" at (?P<merchant>.+?) on {DAY}"
 )
 REFUND_RE = re.compile(
-    rf"A refund of {_AMOUNT} from (?P<merchant>.+?) has been credited to your Credit Card ending"
-    rf" (?P<last4>\d{{4}}) on {_DAY}"
+    rf"A refund of {AMOUNT} from (?P<merchant>.+?) has been credited to your Credit Card ending"
+    rf" (?P<last4>\d{{4}}) on {DAY}"
 )
+
+
+def from_enbd(sender: str) -> bool:
+    domain = parseaddr(sender)[1].lower().rpartition("@")[2]
+    return domain == _DOMAIN or domain.endswith("." + _DOMAIN)
 
 
 class EmiratesNbdCardReader:
@@ -29,9 +34,7 @@ class EmiratesNbdCardReader:
     gmail_query = GMAIL_QUERY
 
     def matches(self, email: AlertEmail) -> bool:
-        domain = parseaddr(email.sender)[1].lower().rpartition("@")[2]
-        from_bank = domain == _DOMAIN or domain.endswith("." + _DOMAIN)
-        return from_bank and "Credit Card ending" in email.text
+        return from_enbd(email.sender) and "Credit Card ending" in email.text
 
     def read(self, email: AlertEmail) -> AlertTx | None:
         is_credit = False

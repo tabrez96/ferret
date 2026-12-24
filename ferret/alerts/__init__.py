@@ -4,9 +4,10 @@ from collections.abc import Sequence
 
 from ferret.alerts.base import AlertReader, AlertTx
 from ferret.alerts.emirates_nbd import READER as EMIRATES_NBD_CARD
+from ferret.alerts.emirates_nbd_savings import READER as EMIRATES_NBD_SAVINGS
 from ferret.gmail.client import AlertEmail
 
-ALERT_READERS: tuple[AlertReader, ...] = (EMIRATES_NBD_CARD,)
+ALERT_READERS: tuple[AlertReader, ...] = (EMIRATES_NBD_CARD, EMIRATES_NBD_SAVINGS)
 
 __all__ = ["ALERT_READERS", "AlertReader", "AlertTx", "read_alert", "store_alert"]
 
@@ -25,11 +26,12 @@ def store_alert(user_db, message_id: str, tx: AlertTx) -> bool:
     with user_db:
         user_db.execute(
             "INSERT INTO cards (bank, last4, currency, kind) VALUES (?, ?, ?, ?)"
-            " ON CONFLICT (bank, last4) DO NOTHING",
+            " ON CONFLICT (bank, last4, kind) DO NOTHING",
             (tx.bank, tx.last4, tx.currency, tx.account_kind),
         )
         card_id = user_db.execute(
-            "SELECT id FROM cards WHERE bank = ? AND last4 = ?", (tx.bank, tx.last4)
+            "SELECT id FROM cards WHERE bank = ? AND last4 = ? AND kind = ?",
+            (tx.bank, tx.last4, tx.account_kind),
         ).fetchone()[0]
         cursor = user_db.execute(
             "INSERT INTO transactions (card_id, posted_on, merchant, amount_minor, currency,"

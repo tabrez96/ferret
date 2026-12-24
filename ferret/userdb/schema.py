@@ -101,10 +101,30 @@ CREATE INDEX transactions_card_posted ON transactions(card_id, posted_on);
 CREATE INDEX transactions_posted ON transactions(posted_on);
 """
 
+# Rebuilding cards is the only way to change its UNIQUE constraint: a card and a savings account
+# may now share bank and last4. userdb.open runs migrations with foreign keys off, as SQLite's
+# table-rebuild procedure requires, so the DROP does not cascade into the tables pointing at cards.
+_V3 = """
+CREATE TABLE cards_v3 (
+    id INTEGER PRIMARY KEY,
+    bank TEXT NOT NULL,
+    last4 TEXT NOT NULL CHECK (length(last4) = 4),
+    currency TEXT NOT NULL CHECK (length(currency) = 3 AND currency = upper(currency)),
+    nickname TEXT,
+    kind TEXT NOT NULL DEFAULT 'card' CHECK (kind IN ('card', 'savings')),
+    UNIQUE (bank, last4, kind)
+) STRICT;
+INSERT INTO cards_v3 (id, bank, last4, currency, nickname, kind)
+    SELECT id, bank, last4, currency, nickname, kind FROM cards;
+DROP TABLE cards;
+ALTER TABLE cards_v3 RENAME TO cards;
+"""
+
 # Dates (period_start, period_end, posted_on) are TEXT YYYY-MM-DD; timestamps are Unix seconds.
 # A statement's currency is NULL only while no amounts are known. Transaction amounts are always
 # non-negative; direction is is_credit. gmail_account holds at most one row (id = 1).
-# cards.kind is 'card' or 'savings' (last4 is the card or account number).
+# cards.kind is 'card' or 'savings' (last4 is the card or account number); a card is identified by
+# (bank, last4, kind).
 # A transaction comes from a statement (statement_id set) or an alert (gmail_message_id set, one
 # per message).
-MIGRATIONS: list[str] = [_V1, _V2]
+MIGRATIONS: list[str] = [_V1, _V2, _V3]
