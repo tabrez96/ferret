@@ -31,6 +31,7 @@ def _today(request: Request) -> date:
 def spending(
     request: Request,
     month: str | None = None,
+    currency: str = "",
     card: str = "",
     q: str = "",
     user: SessionUser = Depends(require_user),
@@ -40,7 +41,7 @@ def spending(
         request,
         "spending.html",
         {
-            **build_page(db, month, card, _today(request), q),
+            **build_page(db, month, currency, card, _today(request), q),
             "active_nav": "spending",
             "user": user,
             "csrf_token": request.state.csrf_token,
@@ -52,27 +53,31 @@ def spending(
 def transactions(
     request: Request,
     month: str | None = None,
+    currency: str = "",
     card: str = "",
     q: str = "",
     user: SessionUser = Depends(require_user),
     db=Depends(user_db),
 ):
-    m, card_id = resolve_filters(db, month, card, _today(request))
-    return templates.TemplateResponse(request, "spending_tx.html", tx_page(db, m, card_id, q, 0))
+    m, cur, card_id = resolve_filters(db, month, currency, card, _today(request))
+    return templates.TemplateResponse(
+        request, "spending_tx.html", tx_page(db, m, cur, card_id, q, 0)
+    )
 
 
 @router.get("/transactions/rows", response_class=HTMLResponse)
 def transaction_rows(
     request: Request,
     month: str | None = None,
+    currency: str = "",
     card: str = "",
     q: str = "",
     offset: str = "",
     user: SessionUser = Depends(require_user),
     db=Depends(user_db),
 ):
-    m, card_id = resolve_filters(db, month, card, _today(request))
-    ctx = tx_page(db, m, card_id, q, parse_offset(offset))
+    m, cur, card_id = resolve_filters(db, month, currency, card, _today(request))
+    ctx = tx_page(db, m, cur, card_id, q, parse_offset(offset))
     return templates.TemplateResponse(request, "spending_tx_rows.html", ctx)
 
 

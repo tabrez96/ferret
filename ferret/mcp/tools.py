@@ -96,7 +96,10 @@ def spending_summary(db, month: str, card_id: int | None = None) -> dict:
             }
             for c in spending.card_totals(db, month, card_id)
         ],
-        "note": "Only reconciled statements are counted.",
+        "note": (
+            "From bank alert emails, not verified against statements. "
+            "Money coming into savings accounts is not counted."
+        ),
     }
 
 

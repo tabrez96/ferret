@@ -1,20 +1,18 @@
 import pytest
 
 from ferret.mcp import tools
-from tests.test_spending import add_card, add_statement, add_tx
+from tests.test_spending import add_alert, add_card, add_statement, add_statement_tx
 
 
 def seed(db):
     aed = add_card(db, "4821", nickname="Daily")
     inr = add_card(db, "9911", currency="INR", bank="HDFC")
-    s_aed = add_statement(db, aed)
-    s_inr = add_statement(db, inr, currency="INR")
-    add_tx(db, s_aed, aed, "2026-10-05", "Spinneys", 428675)
-    add_tx(db, s_aed, aed, "2026-10-10", "Careem", 10000)
-    add_tx(db, s_aed, aed, "2026-10-12", "Spinneys", 5000, credit=1)
-    add_tx(db, s_aed, aed, "2026-09-20", "Careem", 2500)
-    add_tx(db, s_inr, inr, "2026-10-07", "Swiggy", 150000, currency="INR")
-    add_tx(db, s_inr, inr, "2026-10-08", "Zomato", 90000, currency="INR")
+    add_alert(db, aed, "2026-10-05", "Spinneys", 428675)
+    add_alert(db, aed, "2026-10-10", "Careem", 10000)
+    add_alert(db, aed, "2026-10-12", "Spinneys", 5000, credit=1)
+    add_alert(db, aed, "2026-09-20", "Careem", 2500)
+    add_alert(db, inr, "2026-10-07", "Swiggy", 150000, currency="INR")
+    add_alert(db, inr, "2026-10-08", "Zomato", 90000, currency="INR")
     return aed, inr
 
 
@@ -28,7 +26,9 @@ def test_list_cards(user):
 
 
 def test_list_statements(user):
-    aed, _ = seed(user.db)
+    aed, inr = seed(user.db)
+    add_statement(user.db, aed)
+    add_statement(user.db, inr, currency="INR")
     pw = add_statement(user.db, aed, status="needs_password")
     user.db.execute("UPDATE statements SET received_at = 86400 * 2 WHERE id = ?", (pw,))
     user.db.execute("UPDATE statements SET total_debits = 428675 WHERE id = 1")
@@ -60,13 +60,21 @@ def test_spending_summary_per_currency(user):
     assert narrowed["card_id"] == aed
 
 
-def test_spending_summary_ignores_unreconciled(user):
+def test_mcp_tools_return_alert_transactions(user):
     aed, _ = seed(user.db)
-    bad = add_statement(user.db, aed, status="didnt_add_up")
-    add_tx(user.db, bad, aed, "2026-10-15", "Ghost", 999900)
+    sav = add_card(user.db, "7777", kind="savings")
+    add_alert(user.db, sav, "2026-10-15", "Salary", 999900, credit=1)
+    add_statement_tx(user.db, aed, "2026-10-15", "Ghost", 999900)
     out = tools.spending_summary(user.db, "2026-10", aed)
     assert out["totals"][0]["spent"] == "4336.75"
+    assert out["note"].startswith("From bank alert emails, not verified")
+    assert [m["merchant"] for m in tools.top_merchants(user.db, "2026-10")["merchants"]][:2] == [
+        "Spinneys",
+        "Careem",
+    ]
+    assert tools.search_transactions(user.db, "Spinneys")["transactions"]
     assert tools.search_transactions(user.db, "Ghost")["transactions"] == []
+    assert tools.search_transactions(user.db, "Salary")["transactions"] == []
 
 
 def test_top_merchants_limit(user):
