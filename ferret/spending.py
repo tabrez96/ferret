@@ -1,4 +1,4 @@
-"""Spending figures for S02. Only reconciled statements count; currencies are never mixed."""
+"""Spending figures for S02 and MCP. Alert transactions only; currencies are never mixed."""
 
 import re
 from dataclasses import dataclass
@@ -9,9 +9,10 @@ from ferret.history import card_label
 from ferret.money import MINOR_UNITS, to_minor
 
 SIGNED = "CASE WHEN t.is_credit THEN -t.amount_minor ELSE t.amount_minor END"
-FROM_RECONCILED = (
-    "FROM transactions t JOIN statements s ON s.id = t.statement_id AND s.status = 'reconciled'"
-)
+FROM_TX = "FROM transactions t JOIN cards c ON c.id = t.card_id"
+# Money coming into a savings account (salary, transfers in) is not spending.
+# Card credits are refunds.
+COUNTED = "t.source = 'alert' AND NOT (c.kind = 'savings' AND t.is_credit = 1)"
 _MONTH = re.compile(r"\d{4}-\d{2}")
 _MAX_INT = 2**63 - 1
 
@@ -57,17 +58,9 @@ class TxRow:
 
 
 @dataclass(frozen=True)
-class StatementCounts:
-    reconciled: int
-    total: int
-    needs_password: int
-
-
-@dataclass(frozen=True)
-class SourceSummary:
-    cards: int
-    banks: tuple[str, ...]
-    latest_period_end: str | None
+class AlertSummary:
+    accounts: int
+    last_alert: str | None  # YYYY-MM-DD
 
 
 def month_bounds(month: str) -> tuple[str, str]:
@@ -93,28 +86,33 @@ def last_months(month: str, n: int = 6) -> list[str]:
     return months[::-1]
 
 
-def _where(month: str, card_id: int | None) -> tuple[str, list]:
+def _where(month: str, card_id: int | None, currency: str | None = None) -> tuple[str, list]:
     start, end = month_bounds(month)
-    sql = "t.posted_on >= ? AND t.posted_on < ?"
+    sql = f"{COUNTED} AND t.posted_on >= ? AND t.posted_on < ?"
     params: list = [start, end]
     if card_id is not None:
         sql += " AND t.card_id = ?"
         params.append(card_id)
+    if currency is not None:
+        sql += " AND t.currency = ?"
+        params.append(currency)
     return sql, params
 
 
-def totals(user_db, month: str, card_id: int | None = None) -> list[CurrencyTotal]:
-    where, params = _where(month, card_id)
+def totals(
+    user_db, month: str, card_id: int | None = None, *, currency: str | None = None
+) -> list[CurrencyTotal]:
+    where, params = _where(month, card_id, currency)
     rows = user_db.execute(
-        f"SELECT t.currency, SUM({SIGNED}) AS spent, COUNT(*) AS n {FROM_RECONCILED} "
+        f"SELECT t.currency, SUM({SIGNED}) AS spent, COUNT(*) AS n {FROM_TX} "
         f"WHERE {where} GROUP BY t.currency ORDER BY t.currency",
         params,
     ).fetchall()
-    where, params = _where(previous_month(month), card_id)
+    where, params = _where(previous_month(month), card_id, currency)
     previous = {
         r["currency"]: r["spent"]
         for r in user_db.execute(
-            f"SELECT t.currency, SUM({SIGNED}) AS spent {FROM_RECONCILED} "
+            f"SELECT t.currency, SUM({SIGNED}) AS spent {FROM_TX} "
             f"WHERE {where} GROUP BY t.currency",
             params,
         )
@@ -124,11 +122,13 @@ def totals(user_db, month: str, card_id: int | None = None) -> list[CurrencyTota
     ]
 
 
-def card_totals(user_db, month: str, card_id: int | None = None) -> list[CardTotal]:
-    where, params = _where(month, card_id)
+def card_totals(
+    user_db, month: str, card_id: int | None = None, *, currency: str | None = None
+) -> list[CardTotal]:
+    where, params = _where(month, card_id, currency)
     rows = user_db.execute(
         f"SELECT t.card_id, c.bank, c.nickname, c.last4, t.currency, SUM({SIGNED}) AS spent "
-        f"{FROM_RECONCILED} JOIN cards c ON c.id = t.card_id WHERE {where} "
+        f"{FROM_TX} WHERE {where} "
         "GROUP BY t.card_id, t.currency ORDER BY spent DESC, t.card_id",
         params,
     ).fetchall()
@@ -144,14 +144,14 @@ def card_totals(user_db, month: str, card_id: int | None = None) -> list[CardTot
 
 
 def monthly_series(
-    user_db, month: str, card_id: int | None = None, n: int = 6
+    user_db, month: str, card_id: int | None = None, n: int = 6, *, currency: str | None = None
 ) -> dict[str, list[MonthBar]]:
     months = last_months(month, n)
-    where, params = _where(month, card_id)
+    where, params = _where(month, card_id, currency)
     params[0] = month_bounds(months[0])[0]
     rows = user_db.execute(
         f"SELECT t.currency, substr(t.posted_on, 1, 7) AS m, SUM({SIGNED}) AS spent "
-        f"{FROM_RECONCILED} WHERE {where} GROUP BY t.currency, m",
+        f"{FROM_TX} WHERE {where} GROUP BY t.currency, m",
         params,
     ).fetchall()
     sums = {(r["currency"], r["m"]): r["spent"] for r in rows}
@@ -162,14 +162,14 @@ def monthly_series(
 
 
 def top_merchants(
-    user_db, month: str, card_id: int | None = None, limit: int = 5
+    user_db, month: str, card_id: int | None = None, limit: int = 5, *, currency: str | None = None
 ) -> list[MerchantTotal]:
-    where, params = _where(month, card_id)
+    where, params = _where(month, card_id, currency)
     rows = user_db.execute(
         "SELECT currency, merchant, spent FROM ("
         f"SELECT t.currency, t.merchant, SUM({SIGNED}) AS spent, "
         f"ROW_NUMBER() OVER (PARTITION BY t.currency ORDER BY SUM({SIGNED}) DESC, t.merchant) "
-        f"AS rn {FROM_RECONCILED} WHERE {where} "
+        f"AS rn {FROM_TX} WHERE {where} "
         "GROUP BY t.currency, t.merchant HAVING spent > 0"
         ") WHERE rn <= ? ORDER BY currency, spent DESC, merchant",
         [*params, limit],
@@ -207,19 +207,21 @@ def transactions(
     query: str = "",
     limit: int = 50,
     offset: int = 0,
+    *,
+    currency: str | None = None,
 ) -> list[TxRow]:
-    where, params = _where(month, card_id)
+    where, params = _where(month, card_id, currency)
     query = query.strip()
     if query:
         clauses = ["t.merchant LIKE ? ESCAPE '\\'"]
         params.append(_like(query))
-        for currency, minor in _amount_matches(query):
+        for cur, minor in _amount_matches(query):
             clauses.append("(t.currency = ? AND t.amount_minor = ?)")
-            params += [currency, minor]
+            params += [cur, minor]
         where += " AND (" + " OR ".join(clauses) + ")"
     rows = user_db.execute(
         "SELECT t.id, t.posted_on, t.merchant, t.currency, t.amount_minor, t.is_credit, "
-        f"c.bank, c.nickname, c.last4 {FROM_RECONCILED} JOIN cards c ON c.id = t.card_id "
+        f"c.bank, c.nickname, c.last4 {FROM_TX} "
         f"WHERE {where} ORDER BY t.posted_on DESC, t.id DESC LIMIT ? OFFSET ?",
         [*params, limit, offset],
     ).fetchall()
@@ -234,7 +236,7 @@ def search_transactions(
     card_id: int | None = None,
     limit: int = 50,
 ) -> list[TxRow]:
-    where, params = "1 = 1", []
+    where, params = COUNTED, []
     for bound, op in ((date_from, ">="), (date_to, "<=")):
         if bound is not None:
             try:
@@ -256,7 +258,7 @@ def search_transactions(
         where += " AND (" + " OR ".join(clauses) + ")"
     rows = user_db.execute(
         "SELECT t.id, t.posted_on, t.merchant, t.currency, t.amount_minor, t.is_credit, "
-        f"c.bank, c.nickname, c.last4 {FROM_RECONCILED} JOIN cards c ON c.id = t.card_id "
+        f"c.bank, c.nickname, c.last4 {FROM_TX} "
         f"WHERE {where} ORDER BY t.posted_on DESC, t.id DESC LIMIT ?",
         [*params, limit],
     ).fetchall()
@@ -277,35 +279,30 @@ def _tx_row(r) -> TxRow:
 
 def months_with_data(user_db) -> list[str]:
     rows = user_db.execute(
-        f"SELECT DISTINCT substr(t.posted_on, 1, 7) AS m {FROM_RECONCILED} ORDER BY 1 DESC"
+        f"SELECT DISTINCT substr(t.posted_on, 1, 7) AS m {FROM_TX} WHERE {COUNTED} ORDER BY 1 DESC"
     )
     return [r["m"] for r in rows]
 
 
-def statement_counts(user_db, month: str) -> StatementCounts:
-    start, end = month_bounds(month)
+def alert_summary(user_db) -> AlertSummary:
+    # All alert rows, including incoming money: they still prove the account is connected.
     row = user_db.execute(
-        "SELECT "
-        "COALESCE(SUM(status = 'reconciled' AND period_end >= ? AND period_end < ?), 0) AS rec, "
-        "COALESCE(SUM(status IN ('reconciled', 'didnt_add_up') "
-        "AND period_end >= ? AND period_end < ?), 0) AS total, "
-        "COALESCE(SUM(status = 'needs_password'), 0) AS pw FROM statements",
-        (start, end, start, end),
+        "SELECT COUNT(DISTINCT card_id) AS accounts, MAX(posted_on) AS last_alert "
+        "FROM transactions WHERE source = 'alert'"
     ).fetchone()
-    return StatementCounts(row["rec"], row["total"], row["pw"])
+    return AlertSummary(row["accounts"], row["last_alert"])
 
 
-def source_summary(user_db) -> SourceSummary:
-    row = user_db.execute(
-        "SELECT COUNT(DISTINCT card_id) AS cards, MAX(period_end) AS latest "
-        "FROM statements WHERE status = 'reconciled'"
-    ).fetchone()
-    banks = user_db.execute(
-        "SELECT DISTINCT bank FROM statements WHERE status = 'reconciled' AND bank IS NOT NULL "
-        "ORDER BY bank"
+def has_alerts(user_db) -> bool:
+    return (
+        user_db.execute("SELECT 1 FROM transactions WHERE source = 'alert' LIMIT 1").fetchone()
+        is not None
     )
-    return SourceSummary(row["cards"], tuple(r["bank"] for r in banks), row["latest"])
 
 
-def has_statements(user_db) -> bool:
-    return user_db.execute("SELECT 1 FROM statements LIMIT 1").fetchone() is not None
+def account_currencies(user_db) -> list[str]:
+    # From the alert rows: an alert can be in a different currency from its card.
+    rows = user_db.execute(
+        "SELECT DISTINCT currency FROM transactions WHERE source = 'alert' ORDER BY 1"
+    )
+    return [r["currency"] for r in rows]

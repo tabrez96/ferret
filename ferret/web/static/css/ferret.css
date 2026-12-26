@@ -778,8 +778,12 @@ a { color: var(--amber-strong); }
 .panel-label { font-size: 13px; line-height: 18px; font-weight: 600; color: var(--ink-muted); margin: 0 0 12px; }
 .panel-title { font-size: 18px; line-height: 26px; font-weight: 600; margin: 0 0 16px; }
 .total-amount { font-size: 32px; line-height: 40px; font-weight: 700; margin: 0; }
-.status-chips { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 12px; }
-a.chip { text-decoration: underline; }
+.spending-controls { display: flex; gap: 12px; align-items: flex-start; }
+.currency-switch { display: inline-flex; border: 1px solid var(--field-line); border-radius: var(--radius-btn); overflow: hidden; height: 40px; }
+.currency-option { display: inline-flex; align-items: center; padding: 0 14px; border: 0; color: var(--ink); font: 600 15px var(--font); cursor: pointer; background: var(--surface); }
+.currency-option[aria-pressed="true"] { background: var(--amber-tint); color: var(--amber-ink); }
+.tx-source { display: block; font-size: 13px; color: var(--ink-muted); }
+.source-note { font-size: 14px; margin: 12px 0 0; }
 .card-totals { list-style: none; padding: 0; margin: 0; }
 .card-totals li { display: flex; justify-content: space-between; padding: 8px 0; }
 .card-totals li + li { border-top: 1px solid var(--line-soft); }
@@ -817,7 +821,7 @@ a.chip { text-decoration: underline; }
 .btn-gmail svg { width: 18px; height: 18px; }
 
 @media (max-width: 767px) {
-  .spending-head { flex-wrap: wrap; }
+  .spending-head, .spending-controls, .spending-filters { flex-wrap: wrap; }
   .spending-top, .spending-bottom { grid-template-columns: 1fr; }
   .tx { overflow-x: auto; }
   .tx-head { flex-wrap: wrap; }

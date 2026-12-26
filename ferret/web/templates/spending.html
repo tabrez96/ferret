@@ -1,30 +1,33 @@
 {% extends "base.html" %}
 {% block title %}Spending · Ferret{% endblock %}
-{% macro status_chips() %}
-<div class="status-chips">
-  {% if counts.total %}<span class="chip chip-ok">{{ counts.reconciled }} of {{ counts.total }} statements reconciled</span>{% endif %}
-  {% if counts.needs_password %}<a class="chip chip-warn" href="/statements">{{ counts.needs_password }} statement{{ " needs" if counts.needs_password == 1 else "s need" }} a password</a>{% endif %}
-</div>
-{% endmacro %}
 {% block content %}
 <header class="spending-head">
   <div>
     <h1 class="page-title">Spending</h1>
     <p class="page-lead">{{ "Nothing here yet" if state == "first_run" else source_line }}</p>
   </div>
-  {% if state != "first_run" %}
+  {% if state in ("main", "no_transactions") %}
+  <div class="spending-controls">
+  {% if currencies|length > 1 %}
+  <form class="currency-switch" method="get" action="/" role="group" aria-label="Currency">
+    <input type="hidden" name="month" value="{{ month }}">
+    {% for c in currencies %}<button type="submit" class="currency-option" name="currency" value="{{ c }}" aria-pressed="{{ 'true' if c == currency else 'false' }}">{{ c }}</button>{% endfor %}
+  </form>
+  {% endif %}
   <form class="spending-filters" method="get" action="/" data-autosubmit>
+    <input type="hidden" name="currency" value="{{ currency }}">
     <label class="visually-hidden" for="filter-month">Month</label>
     <select id="filter-month" name="month">
       {% for value, label in months %}<option value="{{ value }}"{% if value == month %} selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
-    <label class="visually-hidden" for="filter-card">Card</label>
+    <label class="visually-hidden" for="filter-card">Account</label>
     <select id="filter-card" name="card">
-      <option value="">All cards</option>
+      <option value="">All {{ currency }} accounts</option>
       {% for id, label in cards %}<option value="{{ id }}"{% if id == card_id %} selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
     <button type="submit" class="btn btn-secondary">Show</button>
   </form>
+  </div>
   {% endif %}
 </header>
 
@@ -32,70 +35,64 @@
 <section class="card empty-state first-run">
   <img src="/static/img/mark.svg" alt="" width="80" height="80">
   <h2>Let's find your spending</h2>
-  <p class="muted first-run-lead">Give Ferret your card statements and it does the rest. Connect Gmail once and new statements come in by themselves each month.</p>
+  <p class="muted first-run-lead">Your bank emails you after every payment. Connect Gmail once and Ferret reads those alerts, so new spending shows up by itself.</p>
   <div class="first-run-options">
     <div class="card first-run-option">
-      <div class="first-run-option-head"><h3>Connect Gmail</h3><span class="chip chip-neutral">Recommended</span></div>
-      <p class="muted">Ferret looks only for statement emails from supported banks. Read-only.</p>
+      <div class="first-run-option-head"><h3>Connect Gmail</h3></div>
+      <p class="muted">Ferret looks only for transaction alert emails from supported banks. Read-only: it can't change or send anything.</p>
       <a class="btn btn-primary btn-gmail" href="/gmail/connect">{% include "google_g.html" %}Connect Gmail</a>
     </div>
-    <div class="card first-run-option">
-      <h3>Upload a statement</h3>
-      <p class="muted">A PDF from your bank. Locked files are fine; you'll enter the password once.</p>
-      <a class="btn btn-secondary" href="/statements#upload">Choose a PDF</a>
-    </div>
   </div>
-  <p class="muted">Supported now: Emirates NBD. HDFC, ICICI, SBI, IndusInd and AU Bank are coming one at a time.</p>
+  <p class="muted">Supported now: Emirates NBD savings account and credit card, and credit cards from Indian banks. Each card that sends alerts to this Gmail shows up on its own. Make sure email alerts are turned on in your bank's app.</p>
 </section>
 
-{% elif state == "no_statement" %}
+{% elif state == "no_alerts" %}
 <section class="card empty-state">
-  <p>No statement for {{ month_name }} yet. It usually arrives in the first week of the next month.</p>
+  <p>No alert emails found yet. New ones show up within a few hours of a payment.</p>
   <p><a href="/statements">Go to Statements</a></p>
-  {{ status_chips() }}
+</section>
+
+{% elif state == "no_transactions" %}
+<section class="card empty-state">
+  <p>No transactions in {{ month_name }} yet.</p>
 </section>
 
 {% else %}
 <div class="spending-top">
   <section class="card panel" aria-labelledby="total-title">
     <h2 class="panel-label" id="total-title">Spent in {{ month_name }}</h2>
-    {% for t, compare in totals %}
-    <p class="total-amount num">{{ t.spent_minor|money(t.currency) }}</p>
+    <p class="total-amount num">{{ total.spent_minor|money(total.currency) }}</p>
     <p class="muted">{{ compare }}</p>
-    {% endfor %}
-    {{ status_chips() }}
+    <span class="chip chip-neutral">From alert emails, not verified</span>
+    <p class="muted source-note">Taken as your banks sent them; there's no statement to check them against.{% for a in also %} Also <a href="/?{{ {'month': month, 'currency': a.currency}|urlencode }}">{{ a.amount }}</a> on {{ a.noun }}.{% endfor %}</p>
   </section>
-  <section class="card panel" aria-labelledby="cards-title">
-    <h2 class="panel-label" id="cards-title">By card</h2>
+  <section class="card panel" aria-labelledby="accounts-title">
+    <h2 class="panel-label" id="accounts-title">By account</h2>
     <ul class="card-totals">
       {% for c in card_totals %}<li><span>{{ c.label }}</span><span class="num">{{ c.spent_minor|money(c.currency) }}</span></li>{% endfor %}
     </ul>
+    <p class="muted source-note">{{ banks }}. Money coming in, like salary, isn't counted.</p>
   </section>
   <section class="card panel" aria-labelledby="months-title">
-    <h2 class="panel-label" id="months-title">Last 6 months</h2>
-    {% for ch in charts %}
-    {% if charts|length > 1 %}<p class="muted">{{ ch.currency }}</p>{% endif %}
-    <svg class="month-chart" viewBox="0 0 252 118" role="img" aria-label="{{ ch.aria_label }}">
-      {% for b in ch.bars %}
+    <h2 class="panel-label" id="months-title">Last 6 months · {{ currency }}</h2>
+    <svg class="month-chart" viewBox="0 0 252 118" role="img" aria-label="{{ chart.aria_label }}">
+      {% for b in chart.bars %}
       <rect class="{{ 'bar-current' if b.current else 'bar-past' }}" x="{{ b.x }}" y="{{ b.y }}" width="28" height="{{ b.height }}" rx="4"/>
       <text class="chart-label{{ ' current' if b.current }}" x="{{ b.x + 14 }}" y="114" text-anchor="middle">{{ b.label }}</text>
       {% endfor %}
     </svg>
-    {% endfor %}
   </section>
 </div>
 <div class="spending-bottom">
   <section class="card panel" aria-labelledby="merchants-title">
     <h2 class="panel-title" id="merchants-title">Top merchants</h2>
-    {% for currency, items in merchants.items() %}
     <ol class="merchant-list">
-      {% for m in items %}
+      {% for m in merchants %}
       <li><span class="merchant-name">{{ m.merchant }}</span>
         <svg class="merchant-bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect class="bar-track" width="100" height="6" rx="3"/><rect class="bar-fill" width="{{ m.width }}" height="6" rx="3"/></svg>
         <span class="num">{{ m.amount }}</span></li>
       {% endfor %}
     </ol>
-    {% endfor %}
   </section>
   <section class="card panel tx" aria-labelledby="tx-title">
     <div class="tx-head">
@@ -104,6 +101,7 @@
         hx-get="/transactions" hx-target="#tx-body" hx-swap="innerHTML"
         hx-trigger="submit, input delay:300ms" hx-sync="this:replace" hx-indicator="closest .tx">
         <input type="hidden" name="month" value="{{ month }}">
+        <input type="hidden" name="currency" value="{{ currency }}">
         <input type="hidden" name="card" value="{{ card_id if card_id is not none else '' }}">
         <label class="visually-hidden" for="tx-q">Search transactions</label>
         <input id="tx-q" type="search" name="q" value="{{ q }}" placeholder="Search merchant or amount" autocomplete="off">
