@@ -4,7 +4,7 @@ from ferret import control
 from ferret.auth.tokens import hash_token, new_token
 from ferret.mcp import auth
 from ferret.userdb import open_user_db
-from tests.test_spending import add_card, add_statement, add_tx
+from tests.test_spending import add_alert, add_card
 
 
 def add_token(conn, user_id, now):
@@ -21,7 +21,7 @@ def make_user(app, conn, clock, email, last4, merchant):
     user_id, dek = control.create_user(conn, app.state.kek, email, now=clock())
     db = open_user_db(app.state.settings.users_dir, user_id, dek)
     card = add_card(db, last4)
-    add_tx(db, add_statement(db, card), card, "2026-10-05", merchant, 1000)
+    add_alert(db, card, "2026-10-05", merchant, 1000)
     db.commit()
     db.close()
     return user_id, add_token(conn, user_id, clock())
