@@ -5,9 +5,18 @@ from collections.abc import Sequence
 from ferret.alerts.base import AlertReader, AlertTx
 from ferret.alerts.emirates_nbd import READER as EMIRATES_NBD_CARD
 from ferret.alerts.emirates_nbd_savings import READER as EMIRATES_NBD_SAVINGS
+from ferret.alerts.hdfc import READER as HDFC
+from ferret.alerts.icici import READER as ICICI
+from ferret.alerts.sbi_card import READER as SBI_CARD
 from ferret.gmail.client import AlertEmail
 
-ALERT_READERS: tuple[AlertReader, ...] = (EMIRATES_NBD_CARD, EMIRATES_NBD_SAVINGS)
+ALERT_READERS: tuple[AlertReader, ...] = (
+    EMIRATES_NBD_CARD,
+    EMIRATES_NBD_SAVINGS,
+    HDFC,
+    ICICI,
+    SBI_CARD,
+)
 
 __all__ = ["ALERT_READERS", "AlertReader", "AlertTx", "read_alert", "store_alert"]
 
